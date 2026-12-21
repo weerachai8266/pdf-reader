@@ -56,6 +56,7 @@ export function replaceSource(srcId, { bytes, pdf }) {
     src.bytes = bytes;
     src.pdf = pdf;
     src.fieldObjects = null;
+    src.formFonts = null;
     setDirty(true);
     emit('source-replaced', srcId);
     old.loadingTask.destroy();

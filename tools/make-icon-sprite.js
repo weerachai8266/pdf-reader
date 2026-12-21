@@ -16,7 +16,7 @@ const ICONS = [
     'pen-tool', 'shield-check', 'shield-alert', 'shield-x', 'git-compare', 'x', 'files',
     'pencil-line', 'type', 'image-plus', 'replace', 'bold', 'check', 'plus', 'file-text',
     'underline', 'strikethrough', 'shapes', 'square', 'circle', 'minus', 'move-up-right', 'text-cursor-input',
-    'stamp', 'square-dashed-mouse-pointer',
+    'stamp', 'square-dashed-mouse-pointer', 'list-checks',
 ];
 
 const root = path.join(__dirname, '..');

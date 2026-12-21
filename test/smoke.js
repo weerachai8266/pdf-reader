@@ -408,6 +408,45 @@ async function testForms(win, js) {
                 .map((obj) => String(obj.get(PDFName.of('BaseFont'))));
             check('Sarabun form embeds THSarabunNew (not Tahoma)', fonts.some((f) => /Sarabun/i.test(f)) && !fonts.some((f) => /Tahoma/i.test(f)), fonts.join(' '));
         }
+
+        // Flat Thai form (no AcroForm fields): Detect Form Fields creates
+        // text fields on dotted lines and checkboxes on square boxes.
+        const flatForm = path.join(outDir, 'form-flat.pdf');
+        const flatFilled = path.join(outDir, 'form-flat-filled.pdf');
+        const fdoc = await PDFDocument.create();
+        fdoc.registerFontkit(fontkit);
+        const ffont = await fdoc.embedFont(fs.readFileSync(sarabunPath), { subset: true });
+        const fpage = fdoc.addPage([595, 842]);
+        const { rgb } = await import('pdf-lib');
+        fpage.drawText('แบบคำขออนุญาตเปิดดำเนินการ', { x: 200, y: 760, size: 18, font: ffont });
+        fpage.drawText('บริษัท..................................................................................ขอรับรองว่า', { x: 70, y: 710, size: 16, font: ffont });
+        fpage.drawText('บัตรส่งเสริมเลขที่………………………………………ลงวันที่………………………………………', { x: 70, y: 682, size: 16, font: ffont });
+        fpage.drawRectangle({ x: 80, y: 636, width: 11, height: 11, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+        fpage.drawText('ด้านการประหยัดพลังงาน', { x: 98, y: 636, size: 16, font: ffont });
+        fpage.drawRectangle({ x: 80, y: 612, width: 11, height: 11, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+        fpage.drawText('ด้านการนำพลังงานทดแทนมาใช้ในกิจการ', { x: 98, y: 612, size: 16, font: ffont });
+        fs.writeFileSync(flatForm, await fdoc.save());
+
+        win.webContents.send('file:opened', { path: flatForm, name: 'form-flat.pdf', data: new Uint8Array(fs.readFileSync(flatForm)) });
+        await waitFor(win, `document.getElementById('file-name').textContent === 'form-flat.pdf' && !!document.querySelector('.page canvas')`);
+        require('../main/tabs.js').activeContents().send('menu:command', 'detect-forms');
+        const detected = await waitFor(win, `document.querySelectorAll('.textWidgetAnnotation input').length >= 3 && document.querySelectorAll('.buttonWidgetAnnotation.checkBox input').length >= 2`, 10000);
+        check('Detect Form Fields creates text & checkbox fields', detected, await js(`JSON.stringify({ texts: document.querySelectorAll('.textWidgetAnnotation input').length, checks: document.querySelectorAll('.buttonWidgetAnnotation.checkBox input').length, toast: document.getElementById('toast').textContent })`));
+        if (detected) {
+            await waitFor(win, `/PDFFormFont/.test(document.querySelector('.textWidgetAnnotation input')?.style.fontFamily || '')`);
+            await typeName('บริษัท ชัยวัฒนา แทนเนอรี่ กรุ๊ป จำกัด (มหาชน)');
+            await js(`document.querySelector('.buttonWidgetAnnotation.checkBox input').click()`);
+            await sleep(400);
+            fs.writeFileSync(path.join(outDir, 'form-detected.png'), (await win.capturePage()).toPNG());
+            const okF = await saveAs(js, flatFilled);
+            check('detected flat form saved', okF);
+            if (okF) {
+                const fSaved = (await PDFDocument.load(fs.readFileSync(flatFilled))).getForm();
+                const anyChecked = fSaved.getFields().some((f) => typeof f.isChecked === 'function' && f.isChecked());
+                const anyText = fSaved.getFields().some((f) => typeof f.getText === 'function' && /ชัยวัฒนา/.test(f.getText() || ''));
+                check('detected form values saved (text + checkbox)', anyChecked && anyText, JSON.stringify({ anyChecked, anyText }));
+            }
+        }
     }
 }
 

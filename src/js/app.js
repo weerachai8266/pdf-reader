@@ -29,6 +29,7 @@ import { initPrintDialog, printWithDialog } from './printdialog.js';
 import { initCompare, compareFiles, clearCompare } from './compare.js';
 import { initEditMode, startEditTool, addImage, undoEdit } from './editmode.js';
 import { initStamps, openStampDialog } from './stamps.js';
+import { detectFormFields, looksLikeFlatForm } from './formdetect.js';
 import { insertFromFile, insertBlank } from './insertpages.js';
 import { rotatePagesDialog } from './rotatepages.js';
 import { flattenDocument } from './flatten.js';
@@ -141,13 +142,15 @@ async function openFile(file, { password = null, force = false, announce = true 
     }
 }
 
-// One hint on open: fillable form, or scanned pages that need OCR.
+// One hint on open: fillable form, flat form, or scanned pages that need OCR.
 async function announceDocument(pdf) {
     const fields = await pdf.getFieldObjects().catch(() => null);
     if (fields && Object.keys(fields).length) {
         toast('เอกสารนี้มีฟอร์ม คลิกที่ช่องเพื่อกรอก แล้วกด Ctrl+S เพื่อบันทึก');
     } else if (state.pages.length && !(await pageHasText(state.pages[0]).catch(() => true))) {
         toast('ไฟล์นี้เป็นภาพสแกน กดปุ่ม OCR เพื่อให้ค้นหาและคัดลอกข้อความได้');
+    } else if (await looksLikeFlatForm(pdf).catch(() => false)) {
+        toast('เอกสารนี้มีเส้นประหรือช่องติ๊ก ใช้ Tools → Detect Form Fields เพื่อสร้างช่องกรอกและช่องติ๊กอัตโนมัติ');
     }
 }
 
@@ -378,6 +381,7 @@ const actions = {
     'tool-arrow': () => setTool('arrow'),
     'tool-areatext': () => setTool('areatext'),
     stamp: openStampDialog,
+    'detect-forms': () => { setTool('select'); return detectFormFields(); },
     'insert-file': insertFromFile,
     'insert-blank': insertBlank,
     'rotate-pages': rotatePagesDialog,

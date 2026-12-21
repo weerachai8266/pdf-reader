@@ -94,6 +94,7 @@ function buildMenu(getWindow, { getContents, tabs, checkForUpdates }) {
                 },
                 item('St&amp…', 'stamp'),
                 item('&Fill & Sign…', 'signature'),
+                item('Detect &Form Fields', 'detect-forms'),
                 item('Sign with &Certificate…', 'cert-sign'),
                 { type: 'separator' },
                 item('Edit &Text && Images', 'tool-edit'),
