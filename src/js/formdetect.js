@@ -190,10 +190,13 @@ async function detectOnPage(page) {
             if (!CHECKBOX_CPS.has(cps[i])) continue;
             const gx1 = xAt(i);
             const gx2 = xAt(i + 1);
-            const side = Math.min(Math.max(gx2 - gx1, fontSize * 0.65, 9), 18);
+            const gw = gx2 - gx1;
+            const side = Math.min(Math.max(gw, fontSize * 0.65, 9), 18);
+            const cx = gx1 + gw / 2;
+            const cy = baselineY + fontSize * 0.32;
             checkboxes.push({
-                x: gx1,
-                y: baselineY - side * 0.12,
+                x: cx - side / 2,
+                y: cy - side / 2,
                 width: side,
                 height: side,
             });
@@ -347,7 +350,7 @@ export async function detectFormFields() {
         progress.update('กำลังสร้างช่องกรอกฟอร์ม…', 0.9);
         for (const [srcId, pageMap] of detections) {
             const src = state.sources.get(srcId);
-            const { doc } = await loadSourceDoc(src);
+            const { lib, doc } = await loadSourceDoc(src);
             const form = doc.getForm();
             const existingNames = new Set(form.getFields().map((f) => f.getName()));
             let seq = 1;
@@ -374,6 +377,7 @@ export async function detectFormFields() {
                         borderWidth: 0,
                     });
                     if (t.fontSize > 0) field.setFontSize(t.fontSize);
+                    field.setAlignment(lib.TextAlignment.Center);
                 }
                 for (const cb of found.checkboxes) {
                     const box = form.createCheckBox(nextName('auto_check'));

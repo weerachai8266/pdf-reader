@@ -434,6 +434,7 @@ async function testForms(win, js) {
         check('Detect Form Fields creates text & checkbox fields', detected, await js(`JSON.stringify({ texts: document.querySelectorAll('.textWidgetAnnotation input').length, checks: document.querySelectorAll('.buttonWidgetAnnotation.checkBox input').length, toast: document.getElementById('toast').textContent })`));
         if (detected) {
             await waitFor(win, `/PDFFormFont/.test(document.querySelector('.textWidgetAnnotation input')?.style.fontFamily || '')`);
+            check('detected text field is center-aligned', await js(`document.querySelector('.textWidgetAnnotation input')?.style.textAlign === 'center'`));
             await typeName('บริษัท ชัยวัฒนา แทนเนอรี่ กรุ๊ป จำกัด (มหาชน)');
             await js(`document.querySelector('.buttonWidgetAnnotation.checkBox input').click()`);
             await sleep(400);
