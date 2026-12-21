@@ -9,6 +9,8 @@ import { state, getPdfPage } from './docstate.js';
 import { emit, on } from './bus.js';
 import { linkServiceFor } from './links.js';
 import { RENDER_MARGIN, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP } from './config.js';
+import { cleanBaseFont, isGenericFormFont, loadCssFont, getSourceFormFonts } from './formfont.js';
+import { loadPdfLib } from './save.js';
 
 const CSS_UNITS = pdfjsLib.PixelsPerInch.PDF_TO_CSS_UNITS;
 const PAGE_GAP = 12;
@@ -214,11 +216,12 @@ async function renderView(view) {
     view.rendered = true;
     emit('page-rendered', view);
 
-    await renderFormLayer(view, page, viewport, token);
-    if (token !== view.token) return;
-
     const textContent = await page.getTextContent();
     if (token !== view.token) return;
+
+    await renderFormLayer(view, page, viewport, textContent, token);
+    if (token !== view.token) return;
+
     view.textLayerDiv.replaceChildren();
     const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: view.textLayerDiv, viewport });
     view.textLayer = textLayer;
@@ -234,7 +237,7 @@ async function renderView(view) {
 // Links, form fields and existing comments, via pdf.js' AnnotationLayer.
 // Field values live in the source document's annotationStorage, so they
 // survive re-rendering on zoom/scroll and are picked up when saving.
-async function renderFormLayer(view, page, viewport, token) {
+async function renderFormLayer(view, page, viewport, textContent, token) {
     const src = state.sources.get(view.entry.srcId);
     try {
         const [annotations, fieldObjects] = await Promise.all([
@@ -267,8 +270,79 @@ async function renderFormLayer(view, page, viewport, token) {
             hasJSActions: false,
             fieldObjects,
         });
+        if (token !== view.token) return;
+        await applyFormFieldFonts(view, src, annotations, textContent, token);
     } catch (err) {
         console.error('annotation layer failed', err);
+    }
+}
+
+const FILLER_TEXT = /^[.\s_\-…]+$/;
+
+// Matches each text/choice widget's font (and size when /DA is auto or clamped)
+// to the field's own /DA font or the page's document font so typed Thai text
+// matches the document's typeface and aligns cleanly above dotted lines.
+async function applyFormFieldFonts(view, src, annotations, textContent, token) {
+    const widgets = annotations.filter((a) => a.fieldType === 'Tx' || a.fieldType === 'Ch');
+    if (!widgets.length) return;
+
+    const { drFonts, pageFonts } = await getSourceFormFonts(src, loadPdfLib);
+    if (token !== view.token) return;
+    const pageFont = pageFonts[view.entry.index] || '';
+
+    const items = [];
+    for (const it of textContent?.items || []) {
+        const str = (it.str || '').trim();
+        if (!str || FILLER_TEXT.test(str)) continue;
+        const size = Math.hypot(it.transform?.[0] || 0, it.transform?.[1] || 0) || it.height || 0;
+        const y = it.transform?.[5] ?? 0;
+        items.push({ size, y, len: str.length });
+    }
+
+    for (const ann of widgets) {
+        const el = view.formLayerDiv.querySelector(`[data-element-id="${CSS.escape(ann.id)}"]`);
+        if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) continue;
+
+        const rect = ann.rect || [0, 0, 0, 0];
+        const yMin = Math.min(rect[1], rect[3]);
+        const yMax = Math.max(rect[1], rect[3]);
+        const rectH = yMax - yMin;
+
+        let bestSize = 0;
+        let bestSizeWeight = 0;
+        const sizeWeights = new Map();
+        for (const it of items) {
+            if (it.y < yMin - 4 || it.y > yMax + 4 || it.size <= 0) continue;
+            const rounded = Math.round(it.size * 2) / 2;
+            const w = (sizeWeights.get(rounded) || 0) + it.len;
+            sizeWeights.set(rounded, w);
+            if (w > bestSizeWeight) {
+                bestSizeWeight = w;
+                bestSize = rounded;
+            }
+        }
+
+        const rawDa = ann.defaultAppearanceData?.fontName || '';
+        const daFont = cleanBaseFont(drFonts.get(rawDa) || rawDa);
+        const targetFont = !isGenericFormFont(daFont) ? daFont : pageFont;
+        if (!targetFont) continue;
+
+        const resolved = await loadCssFont(targetFont);
+        if (token !== view.token) return;
+        if (!resolved) continue;
+
+        el.style.fontFamily = resolved.family;
+        if (resolved.bold) el.style.fontWeight = 'bold';
+
+        if (!ann.multiLine && !ann.comb && rectH > 0) {
+            const daSize = ann.defaultAppearanceData?.fontSize || 0;
+            let size = daSize > 0 ? Math.min(daSize, rectH * 0.95)
+                : bestSize > 0 ? Math.min(bestSize, rectH * 0.95) : 0;
+            if (size > 0) {
+                if (resolved.isLaksaman) size *= 0.67;
+                el.style.fontSize = `calc(${Math.round(size * 10) / 10}px * var(--total-scale-factor))`;
+            }
+        }
     }
 }
 

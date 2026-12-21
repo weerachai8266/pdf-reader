@@ -10,6 +10,7 @@ import { highlightRgb } from './colors.js';
 import { optimize } from './qpdf.js';
 import { quadFrame } from './annotgeom.js';
 import { MARKUP_TYPES, drawMarkup } from './savemarkup.js';
+import { cleanBaseFont, isGenericFormFont, THAI_FONT_RE, resolveFontBytes } from './formfont.js';
 
 export const ENCRYPTED_HINT = 'ไฟล์นี้มีรหัสผ่าน ให้ใช้ Document → Remove Security ก่อน';
 
@@ -162,8 +163,98 @@ function fieldText(lib, field) {
     return '';
 }
 
-// Redraw fields whose value needs a Thai font, embedding a subset of
-// Windows' Tahoma (see main.js for why Tahoma).
+// Looks up a font key's /BaseFont inside a /DR or /Resources dictionary.
+function lookupBaseFont(lib, resDict, fontKey) {
+    if (!resDict || !fontKey) return '';
+    const { PDFDict, PDFName } = lib;
+    const fonts = resDict.lookupMaybe(PDFName.of('Font'), PDFDict);
+    const font = fonts?.lookupMaybe(PDFName.of(fontKey), PDFDict);
+    const base = font?.get(PDFName.of('BaseFont'));
+    return base ? cleanBaseFont(base.toString()) : '';
+}
+
+// Finds the best Thai / document font declared in a page's /Resources /Font.
+function pageBodyFont(lib, page) {
+    if (!page) return '';
+    const { PDFDict, PDFName } = lib;
+    const res = page.node.Resources();
+    const fonts = res?.lookupMaybe(PDFName.of('Font'), PDFDict);
+    if (!fonts) return '';
+    let firstNonGeneric = '';
+    for (const key of fonts.keys()) {
+        const font = fonts.lookupMaybe(key, PDFDict);
+        const base = font?.get(PDFName.of('BaseFont'));
+        const clean = base ? cleanBaseFont(base.toString()) : '';
+        if (!clean || isGenericFormFont(clean)) continue;
+        if (THAI_FONT_RE.test(clean)) return clean;
+        if (!firstNonGeneric) firstNonGeneric = clean;
+    }
+    return firstNonGeneric;
+}
+
+// Finds the PDFPage that owns a widget annotation.
+function pageOfWidget(lib, doc, widget) {
+    const { PDFArray, PDFName, PDFRef } = lib;
+    const pages = doc.getPages();
+    const pRef = widget.dict.get(PDFName.of('P'));
+    if (pRef instanceof PDFRef) {
+        const hit = pages.find((p) => p.ref === pRef);
+        if (hit) return hit;
+    }
+    const wRef = doc.context.getObjectRef(widget.dict);
+    if (wRef) {
+        for (const page of pages) {
+            const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+            if (!annots) continue;
+            for (let i = 0; i < annots.size(); i++) {
+                if (annots.get(i) === wRef) return page;
+            }
+        }
+    }
+    return pages[0] || null;
+}
+
+// Resolves the intended BaseFont for a form field: its /DA font (via /DR or
+// page resources) if non-generic, otherwise the page's Thai/body font.
+function fieldTargetFont(lib, doc, field) {
+    const { PDFDict, PDFName } = lib;
+    const acro = field.acroField;
+    const widget = acro.getWidgets()[0];
+    const da = widget?.getDefaultAppearance?.() || acro.getDefaultAppearance?.() || '';
+    const daMatch = String(da).match(/\/([^\s/]+)\s+([\d.]+)\s+Tf/);
+    const fontKey = daMatch?.[1] || '';
+    const daSize = daMatch ? Number(daMatch[2]) : 0;
+
+    const acroForm = doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict);
+    const page = widget ? pageOfWidget(lib, doc, widget) : doc.getPages()[0];
+
+    let resolved = '';
+    if (fontKey) {
+        const sources = [
+            widget?.dict.lookupMaybe(PDFName.of('DR'), PDFDict),
+            acro.dict.lookupMaybe(PDFName.of('DR'), PDFDict),
+            acroForm?.lookupMaybe(PDFName.of('DR'), PDFDict),
+            page?.node.Resources(),
+        ];
+        for (const src of sources) {
+            const hit = lookupBaseFont(lib, src, fontKey);
+            if (hit) {
+                resolved = hit;
+                break;
+            }
+        }
+        if (!resolved && !isGenericFormFont(fontKey)) resolved = cleanBaseFont(fontKey);
+    }
+
+    if (!resolved || isGenericFormFont(resolved)) {
+        resolved = pageBodyFont(lib, page);
+    }
+    return { baseFont: resolved, daSize };
+}
+
+// Redraw fields whose value needs a Thai font, matching the field's /DA or
+// document font when installed (or Laksaman for TH Sarabun), falling back to
+// Windows' Tahoma.
 async function fixNonLatinAppearances(lib, doc) {
     let fields;
     try {
@@ -180,19 +271,48 @@ async function fixNonLatinAppearances(lib, doc) {
     });
     if (!targets.length) return [];
 
-    const font = await embedThaiFont(doc);
-    if (!font) return ['ไม่พบฟอนต์ภาษาไทยในเครื่อง ข้อความไทยในฟอร์มอาจแสดงไม่ถูกต้องในโปรแกรมอื่น'];
+    const embeddedCache = new Map();
+    let defaultFont = undefined;
+    const getDefaultFont = async () => {
+        if (defaultFont === undefined) defaultFont = await embedThaiFont(doc);
+        return defaultFont;
+    };
 
     const failed = [];
+    let missingAnyFont = false;
     for (const field of targets) {
         try {
+            const { baseFont, daSize } = fieldTargetFont(lib, doc, field);
+            let font = null;
+            let isLaksaman = false;
+            if (baseFont) {
+                const hit = await resolveFontBytes(baseFont);
+                if (hit?.bytes) {
+                    isLaksaman = hit.isLaksaman;
+                    if (!embeddedCache.has(hit.key)) {
+                        embeddedCache.set(hit.key, await embedFontBytes(doc, hit.bytes));
+                    }
+                    font = embeddedCache.get(hit.key);
+                }
+            }
+            if (!font) font = await getDefaultFont();
+            if (!font) {
+                missingAnyFont = true;
+                continue;
+            }
+            if (isLaksaman && field instanceof lib.PDFTextField && daSize > 0) {
+                field.setFontSize(Math.round(daSize * 0.67 * 10) / 10);
+            }
             field.updateAppearances(font);
         } catch (err) {
             console.warn('appearance update failed', field.getName(), err);
             failed.push(field.getName());
         }
     }
-    return failed.length ? [`สร้างหน้าตาช่อง ${failed.join(', ')} ไม่สำเร็จ`] : [];
+    const warnings = [];
+    if (missingAnyFont) warnings.push('ไม่พบฟอนต์ภาษาไทยในเครื่อง ข้อความไทยในฟอร์มอาจแสดงไม่ถูกต้องในโปรแกรมอื่น');
+    if (failed.length) warnings.push(`สร้างหน้าตาช่อง ${failed.join(', ')} ไม่สำเร็จ`);
+    return warnings;
 }
 
 // Subset of Windows' Tahoma embedded in doc, or null if the font is missing.

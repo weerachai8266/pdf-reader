@@ -101,11 +101,16 @@
     z-index: 2;
 }
 
-/* Field text in a Thai-capable font; pdf.js only sets the size. */
+/* Field text in a Thai-capable font; viewer.js overrides font-family with the
+   document's own font when available. Tighter border/padding keeps text from
+   dropping onto dotted form lines underneath. */
 .page .annotationLayer .textWidgetAnnotation :is(input, textarea),
 .page .annotationLayer .choiceWidgetAnnotation select {
     font-family: var(--font-sans);
     color: #000;
+    border-width: 1px;
+    padding: 0 2px;
+    line-height: 1.1;
 }
 
 /* pdf.js hides native checkboxes and paints the PDF's own check marks into

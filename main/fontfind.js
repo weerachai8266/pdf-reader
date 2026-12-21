@@ -22,10 +22,11 @@ function regQuery(hive) {
     });
 }
 
-// "TH Sarabun New Bold" / "THSarabunNew-Bold" / "ArialMT" -> "thsarabunnewbold" / "arial"
+// "TH Sarabun New Bold" / "THSarabunNew-Bold" / "THSarabunNew-9750" / "ArialMT" -> "thsarabunnewbold" / "arial"
 function normalize(name) {
     return name
         .replace(/^[A-Z]{6}\+/, '')
+        .replace(/-\d{3,}$/, '')
         .replace(/\s*\((TrueType|OpenType)\)\s*$/i, '')
         .replace(/[,\-_ ]/g, '')
         .replace(/(PSMT|MT|PS)$/i, '')

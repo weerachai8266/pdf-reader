@@ -366,6 +366,49 @@ async function testForms(win, js) {
     check('opening a form does not mark it changed', await js(`!document.title.startsWith('●')`));
     await sleep(1200);
     fs.writeFileSync(path.join(outDir, 'form.png'), (await win.capturePage()).toPNG());
+
+    // Thai document form (TH Sarabun New + dotted line): field must match the
+    // surrounding document font both on screen and when saved.
+    const sarabunPath = [
+        path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts', 'THSarabunNew.ttf'),
+        'C:\\Windows\\Fonts\\THSarabunNew.ttf',
+    ].find((p) => fs.existsSync(p));
+    if (sarabunPath) {
+        const fontkit = require('@pdf-lib/fontkit');
+        const sarabunForm = path.join(outDir, 'form-sarabun.pdf');
+        const sarabunFilled = path.join(outDir, 'form-sarabun-filled.pdf');
+        const sdoc = await PDFDocument.create();
+        sdoc.registerFontkit(fontkit);
+        const sfont = await sdoc.embedFont(fs.readFileSync(sarabunPath), { subset: true });
+        const spage = sdoc.addPage([595, 842]);
+        spage.drawText('แบบคำขออนุญาตเปิดดำเนินการ', { x: 200, y: 760, size: 18, font: sfont });
+        spage.drawText('บริษัท..................................................................................ขอรับรองว่า', { x: 70, y: 710, size: 16, font: sfont });
+        spage.drawText('ได้กรอกข้อความดังต่อไปนี้โดยถูกต้องสมบูรณ์เป็นความจริง', { x: 70, y: 688, size: 16, font: sfont });
+        const sfield = sdoc.getForm().createTextField('company');
+        sfield.addToPage(spage, { x: 102, y: 704, width: 280, height: 22, borderWidth: 0 });
+        sfield.setFontSize(16);
+        fs.writeFileSync(sarabunForm, await sdoc.save());
+
+        win.webContents.send('file:opened', { path: sarabunForm, name: 'form-sarabun.pdf', data: new Uint8Array(fs.readFileSync(sarabunForm)) });
+        await waitFor(win, `document.getElementById('file-name').textContent === 'form-sarabun.pdf' && !!document.querySelector('.textWidgetAnnotation input')`);
+        const matched = await waitFor(win, `/PDFFormFont/.test(document.querySelector('.textWidgetAnnotation input')?.style.fontFamily || '')`);
+        check('Sarabun form field matches document font on screen', matched, await js(`document.querySelector('.textWidgetAnnotation input')?.style.fontFamily || ''`));
+        await typeName('บริษัท ชัยวัฒนา แทนเนอรี่ กรุ๊ป จำกัด (มหาชน)');
+        await sleep(400);
+        fs.writeFileSync(path.join(outDir, 'form-sarabun.png'), (await win.capturePage()).toPNG());
+
+        const okS = await saveAs(js, sarabunFilled);
+        check('Sarabun form saved', okS);
+        if (okS) {
+            const { PDFDict, PDFName } = await import('pdf-lib');
+            const savedDoc = await PDFDocument.load(fs.readFileSync(sarabunFilled));
+            const fonts = savedDoc.context.enumerateIndirectObjects()
+                .map(([, obj]) => obj)
+                .filter((obj) => obj instanceof PDFDict && obj.get(PDFName.of('Type'))?.toString() === '/Font')
+                .map((obj) => String(obj.get(PDFName.of('BaseFont'))));
+            check('Sarabun form embeds THSarabunNew (not Tahoma)', fonts.some((f) => /Sarabun/i.test(f)) && !fonts.some((f) => /Tahoma/i.test(f)), fonts.join(' '));
+        }
+    }
 }
 
 async function testPrint(win, js) {
