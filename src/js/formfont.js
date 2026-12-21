@@ -43,9 +43,9 @@ let faceSeq = 0;
 // Finds font bytes for a PDF BaseFont name: installed system font first,
 // then THSarabunNew when another Sarabun variant (e.g. THSarabunPSK) is
 // missing, then bundled Laksaman when the document uses TH Sarabun.
-export function resolveFontBytes(baseFont) {
+export function resolveFontBytes(baseFont, { explicit = false } = {}) {
     const clean = cleanBaseFont(baseFont);
-    if (!clean || isGenericFormFont(clean)) return Promise.resolve(null);
+    if (!clean || (!explicit && isGenericFormFont(clean))) return Promise.resolve(null);
     const bold = /bold|black|heavy|semibold/i.test(clean);
     const cacheKey = `${clean.toLowerCase()}|${bold ? 1 : 0}`;
     if (!bytesCache.has(cacheKey)) {
@@ -69,14 +69,14 @@ export function resolveFontBytes(baseFont) {
 
 // Loads a matching FontFace into document.fonts so <input>/<textarea>/<select>
 // renders with the exact metrics of the document's font.
-export function loadCssFont(baseFont) {
+export function loadCssFont(baseFont, { explicit = false } = {}) {
     const clean = cleanBaseFont(baseFont);
-    if (!clean || isGenericFormFont(clean)) return Promise.resolve(null);
+    if (!clean || (!explicit && isGenericFormFont(clean))) return Promise.resolve(null);
     const bold = /bold|black|heavy|semibold/i.test(clean);
     const cacheKey = `${clean.toLowerCase()}|${bold ? 1 : 0}`;
     if (!cssCache.has(cacheKey)) {
         cssCache.set(cacheKey, (async () => {
-            const hit = await resolveFontBytes(clean);
+            const hit = await resolveFontBytes(clean, { explicit });
             if (!hit?.bytes) return null;
             const family = `PDFFormFont${++faceSeq}`;
             try {

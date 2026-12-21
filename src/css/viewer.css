@@ -576,8 +576,29 @@
     white-space: nowrap;
 }
 
+.form-bar {
+    position: fixed;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+}
+
+.form-bar[hidden] {
+    display: none;
+}
+
 .edit-bar select,
-.edit-bar input[type='number'] {
+.edit-bar input[type='number'],
+.form-bar select,
+.form-bar input[type='number'] {
     height: 26px;
     padding: 0 4px;
     border: 1px solid var(--border);
@@ -587,7 +608,8 @@
     font-size: var(--fs-xs);
 }
 
-.edit-bar input[type='number'] {
+.edit-bar input[type='number'],
+.form-bar input[type='number'] {
     width: 56px;
 }
 
@@ -600,7 +622,30 @@
     background: var(--surface);
 }
 
-.edit-bar button[aria-pressed='true'] {
+.form-bar button {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-muted);
+}
+
+.form-bar button:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.form-bar .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.edit-bar button[aria-pressed='true'],
+.form-bar button[aria-pressed='true'] {
     background: var(--accent-soft);
     color: var(--accent);
 }

@@ -324,24 +324,35 @@ async function applyFormFieldFonts(view, src, annotations, textContent, token) {
 
         const rawDa = ann.defaultAppearanceData?.fontName || '';
         const daFont = cleanBaseFont(drFonts.get(rawDa) || rawDa);
-        const targetFont = !isGenericFormFont(daFont) ? daFont : pageFont;
+        const autoFont = !isGenericFormFont(daFont) ? daFont : pageFont;
+        el.dataset.autoFont = autoFont || '';
+
+        const userFont = src.formStyle?.font && src.formStyle.font !== 'auto' ? src.formStyle.font : '';
+        const targetFont = userFont || autoFont;
+        const explicit = Boolean(userFont);
+
+        const ov = src.formStyle?.fields?.get(el.name || ann.id);
+        const daSize = ann.defaultAppearanceData?.fontSize || 0;
+        let ptSize = ov?.size > 0 ? ov.size
+            : (!ann.multiLine && !ann.comb && rectH > 0)
+                ? (daSize > 0 ? Math.min(daSize, rectH * 0.95) : bestSize > 0 ? Math.min(bestSize, rectH * 0.95) : 0)
+                : daSize;
+        if (ptSize > 0) el.dataset.formPtSize = String(Math.round(ptSize * 10) / 10);
+        if (ov?.align) el.style.textAlign = ov.align;
+
         if (!targetFont) continue;
 
-        const resolved = await loadCssFont(targetFont);
+        const resolved = await loadCssFont(targetFont, { explicit });
         if (token !== view.token) return;
         if (!resolved) continue;
 
         el.style.fontFamily = resolved.family;
         if (resolved.bold) el.style.fontWeight = 'bold';
+        el.dataset.isLaksaman = resolved.isLaksaman ? '1' : '';
 
-        if (!ann.multiLine && !ann.comb && rectH > 0) {
-            const daSize = ann.defaultAppearanceData?.fontSize || 0;
-            let size = daSize > 0 ? Math.min(daSize, rectH * 0.95)
-                : bestSize > 0 ? Math.min(bestSize, rectH * 0.95) : 0;
-            if (size > 0) {
-                if (resolved.isLaksaman) size *= 0.67;
-                el.style.fontSize = `calc(${Math.round(size * 10) / 10}px * var(--total-scale-factor))`;
-            }
+        if (ptSize > 0 && (!ann.multiLine && !ann.comb || ov?.size > 0)) {
+            const scaled = resolved.isLaksaman ? ptSize * 0.67 : ptSize;
+            el.style.fontSize = `calc(${Math.round(scaled * 10) / 10}px * var(--total-scale-factor))`;
         }
     }
 }

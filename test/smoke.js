@@ -447,6 +447,30 @@ async function testForms(win, js) {
                 const anyText = fSaved.getFields().some((f) => typeof f.getText === 'function' && /ชัยวัฒนา/.test(f.getText() || ''));
                 check('detected form values saved (text + checkbox)', anyChecked && anyText, JSON.stringify({ anyChecked, anyText }));
             }
+
+            // Form font & style bar: focus field -> shows bar -> pick Tahoma -> embeds Tahoma.
+            await js(`document.querySelector('.textWidgetAnnotation input').focus()`);
+            const barShown = await waitFor(win, `const b = document.querySelector('.form-bar'); b && !b.hidden && b.querySelectorAll('.form-bar-font option').length >= 3`);
+            check('form font bar opens on field focus', barShown);
+            if (barShown) {
+                await sleep(250);
+                fs.writeFileSync(path.join(outDir, 'form-bar.png'), (await win.capturePage()).toPNG());
+                await js(`(() => { const s = document.querySelector('.form-bar-font'); s.value = 'Tahoma'; s.dispatchEvent(new Event('change')); })()`);
+                await sleep(300);
+                const customFontPdf = path.join(outDir, 'form-custom-font.pdf');
+                const okC = await saveAs(js, customFontPdf);
+                if (okC) {
+                    const { PDFDict, PDFName } = await import('pdf-lib');
+                    const cDoc = await PDFDocument.load(fs.readFileSync(customFontPdf));
+                    const cFonts = cDoc.context.enumerateIndirectObjects()
+                        .map(([, obj]) => obj)
+                        .filter((obj) => obj instanceof PDFDict && obj.get(PDFName.of('Type'))?.toString() === '/Font')
+                        .map((obj) => String(obj.get(PDFName.of('BaseFont'))));
+                    check('user-selected form font (Tahoma) embedded on save', cFonts.some((f) => /Tahoma/i.test(f)), cFonts.join(' '));
+                } else {
+                    check('user-selected form font (Tahoma) embedded on save', false, 'not saved');
+                }
+            }
         }
     }
 }

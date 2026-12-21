@@ -45,11 +45,17 @@ function onlyFormChanges() {
     return pagesUntouched && noAnnots;
 }
 
+function hasCustomFormStyle(src) {
+    const st = src?.formStyle;
+    if (!st) return false;
+    return (st.font && st.font !== 'auto') || (st.fields && st.fields.size > 0);
+}
+
 // True when Save would rewrite the whole file (anything beyond filling
 // Latin form values), which breaks existing digital signatures.
 export function willRewriteFile() {
     const [firstSrc] = state.sources.values();
-    return !(onlyFormChanges() && firstSrc && !hasNonLatinFormValues(firstSrc));
+    return !(onlyFormChanges() && firstSrc && !hasNonLatinFormValues(firstSrc) && !hasCustomFormStyle(firstSrc));
 }
 
 // Returns { data, warnings }.
@@ -59,9 +65,9 @@ export async function buildPdf() {
 
     // Fast path: pdf.js writes an incremental update, keeping the file exactly
     // as it was apart from the field values (also works for encrypted files).
-    // Thai values need appearances drawn with a Thai font, which only the
-    // pdf-lib path below can do.
-    if (formOnly && !hasNonLatinFormValues(firstSrc)) {
+    // Thai values or user-chosen form fonts/styles need appearances drawn via
+    // pdf-lib below.
+    if (formOnly && !hasNonLatinFormValues(firstSrc) && !hasCustomFormStyle(firstSrc)) {
         return { data: await sourceBytes(firstSrc), warnings: [] };
     }
 
@@ -116,7 +122,7 @@ export async function buildPdf() {
         }
     }
 
-    const warnings = await fixNonLatinAppearances(lib, base);
+    const warnings = await fixNonLatinAppearances(lib, base, firstSrc?.formStyle || null);
     base.setModificationDate(new Date());
     // Appearances are handled above; pdf-lib's own pass would use Helvetica.
     const saved = await base.save({ useObjectStreams: true, updateFieldAppearances: false });
@@ -252,19 +258,25 @@ function fieldTargetFont(lib, doc, field) {
     return { baseFont: resolved, daSize };
 }
 
-// Redraw fields whose value needs a Thai font, matching the field's /DA or
-// document font when installed (or Laksaman for TH Sarabun), falling back to
-// Windows' Tahoma.
-async function fixNonLatinAppearances(lib, doc) {
+// Redraw fields whose value needs a Thai font or whose font/size/alignment was
+// customised by the user, embedding the matching font (or Laksaman for TH
+// Sarabun, falling back to Windows' Tahoma).
+async function fixNonLatinAppearances(lib, doc, formStyle = null) {
     let fields;
     try {
         fields = doc.getForm().getFields();
     } catch {
         return [];
     }
+    const overrideFont = formStyle?.font && formStyle.font !== 'auto' ? formStyle.font : '';
+    const fieldOverrides = formStyle?.fields;
     const targets = fields.filter((f) => {
         try {
-            return NON_LATIN1.test(fieldText(lib, f));
+            const txt = fieldText(lib, f);
+            if (NON_LATIN1.test(txt)) return true;
+            if (overrideFont && txt.length > 0) return true;
+            if (fieldOverrides?.has(f.getName())) return true;
+            return false;
         } catch {
             return false;
         }
@@ -278,15 +290,24 @@ async function fixNonLatinAppearances(lib, doc) {
         return defaultFont;
     };
 
+    const ALIGN_MAP = {
+        left: lib.TextAlignment.Left,
+        center: lib.TextAlignment.Center,
+        right: lib.TextAlignment.Right,
+    };
+
     const failed = [];
     let missingAnyFont = false;
     for (const field of targets) {
         try {
-            const { baseFont, daSize } = fieldTargetFont(lib, doc, field);
+            const ov = fieldOverrides?.get(field.getName());
+            const { baseFont: detectedFont, daSize } = fieldTargetFont(lib, doc, field);
+            const chosenFont = overrideFont || detectedFont;
+            const explicit = Boolean(overrideFont);
             let font = null;
             let isLaksaman = false;
-            if (baseFont) {
-                const hit = await resolveFontBytes(baseFont);
+            if (chosenFont) {
+                const hit = await resolveFontBytes(chosenFont, { explicit });
                 if (hit?.bytes) {
                     isLaksaman = hit.isLaksaman;
                     if (!embeddedCache.has(hit.key)) {
@@ -300,8 +321,16 @@ async function fixNonLatinAppearances(lib, doc) {
                 missingAnyFont = true;
                 continue;
             }
-            if (isLaksaman && field instanceof lib.PDFTextField && daSize > 0) {
-                field.setFontSize(Math.round(daSize * 0.67 * 10) / 10);
+            if (field instanceof lib.PDFTextField) {
+                const wantSize = ov?.size > 0 ? ov.size : daSize;
+                if (ov?.size > 0) {
+                    field.setFontSize(isLaksaman ? Math.round(wantSize * 0.67 * 10) / 10 : wantSize);
+                } else if (isLaksaman && wantSize > 0) {
+                    field.setFontSize(Math.round(wantSize * 0.67 * 10) / 10);
+                }
+                if (ov?.align && ALIGN_MAP[ov.align] !== undefined) {
+                    field.setAlignment(ALIGN_MAP[ov.align]);
+                }
             }
             field.updateAppearances(font);
         } catch (err) {

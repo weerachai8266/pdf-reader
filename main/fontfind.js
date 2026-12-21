@@ -72,8 +72,35 @@ async function findFont(baseFont, bold = false) {
     return null;
 }
 
-function initFontFind() {
-    ipcMain.handle('font:find', (_e, { baseFont, bold }) => findFont(baseFont, bold));
+const CURATED_FORM_FONTS = [
+    { key: 'THSarabunNew', label: 'TH Sarabun New', always: true },
+    { key: 'THSarabunPSK', label: 'TH SarabunPSK' },
+    { key: 'AngsanaNew', label: 'Angsana New' },
+    { key: 'CordiaNew', label: 'Cordia New' },
+    { key: 'Tahoma', label: 'Tahoma' },
+    { key: 'LeelawadeeUI', label: 'Leelawadee UI' },
+    { key: 'BrowalliaNew', label: 'Browallia New' },
+    { key: 'Prompt', label: 'Prompt' },
+    { key: 'Kanit', label: 'Kanit' },
+    { key: 'Arial', label: 'Arial' },
+    { key: 'TimesNewRoman', label: 'Times New Roman' },
+];
+
+async function listFormFonts() {
+    installed ??= loadInstalled();
+    const fonts = await installed;
+    const out = [];
+    for (const f of CURATED_FORM_FONTS) {
+        if (f.always || fonts.has(normalize(f.key))) {
+            out.push({ key: f.key, label: f.label });
+        }
+    }
+    return out;
 }
 
-module.exports = { initFontFind, findFont, normalize };
+function initFontFind() {
+    ipcMain.handle('font:find', (_e, { baseFont, bold }) => findFont(baseFont, bold));
+    ipcMain.handle('font:list', () => listFormFonts());
+}
+
+module.exports = { initFontFind, findFont, listFormFonts, normalize };

@@ -17,6 +17,7 @@ const ICONS = [
     'pencil-line', 'type', 'image-plus', 'replace', 'bold', 'check', 'plus', 'file-text',
     'underline', 'strikethrough', 'shapes', 'square', 'circle', 'minus', 'move-up-right', 'text-cursor-input',
     'stamp', 'square-dashed-mouse-pointer', 'list-checks',
+    'align-left', 'align-center', 'align-right',
 ];
 
 const root = path.join(__dirname, '..');

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('host', {
     editFont: (key) => ipcRenderer.invoke('font:get', key),
     copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
     findFont: (baseFont, bold) => ipcRenderer.invoke('font:find', { baseFont, bold }),
+    formFonts: () => ipcRenderer.invoke('font:list'),
     onFileOpened: (cb) => ipcRenderer.on('file:opened', (_e, file) => cb(file)),
     onUpdateStatus: (cb) => ipcRenderer.on('update:status', (_e, status) => cb(status)),
     installUpdate: () => ipcRenderer.invoke('update:install'),
