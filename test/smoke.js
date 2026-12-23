@@ -476,15 +476,18 @@ async function testForms(win, js) {
             await sleep(150);
             check('right-click on thumbnail offers Rotate & Delete', Array.isArray(lastContextMenu) && lastContextMenu.some((i) => i.id === 'thumb:delete'));
 
-            // Form font & style bar: focus field -> shows bar -> pick Tahoma -> embeds Tahoma.
+            // Top toolbar font selector syncs with floating form bar (and keeps toolbar 1 row).
+            check('toolbar stays single row with form font controls', await js(`document.getElementById('toolbar').getBoundingClientRect().height <= 44`));
+            await js(`(() => { const s = document.getElementById('toolbar-form-font'); s.value = 'Tahoma'; s.dispatchEvent(new Event('change')); })()`);
+            await sleep(200);
+
+            // Form font & style bar: focus field -> shows bar synced to Tahoma -> embeds Tahoma.
             await js(`document.querySelector('.textWidgetAnnotation input').focus()`);
-            const barShown = await waitFor(win, `const b = document.querySelector('.form-bar'); b && !b.hidden && b.querySelectorAll('.form-bar-font option').length >= 3`);
-            check('form font bar opens on field focus', barShown);
+            const barShown = await waitFor(win, `const b = document.querySelector('.form-bar'); b && !b.hidden && b.querySelector('.form-bar-font')?.value === 'Tahoma'`);
+            check('form font bar opens & syncs with toolbar font', barShown);
             if (barShown) {
                 await sleep(250);
                 fs.writeFileSync(path.join(outDir, 'form-bar.png'), (await win.capturePage()).toPNG());
-                await js(`(() => { const s = document.querySelector('.form-bar-font'); s.value = 'Tahoma'; s.dispatchEvent(new Event('change')); })()`);
-                await sleep(300);
                 const customFontPdf = path.join(outDir, 'form-custom-font.pdf');
                 const okC = await saveAs(js, customFontPdf);
                 if (okC) {

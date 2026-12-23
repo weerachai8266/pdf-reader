@@ -48,7 +48,7 @@ function onlyFormChanges() {
 function hasCustomFormStyle(src) {
     const st = src?.formStyle;
     if (!st) return false;
-    return (st.font && st.font !== 'auto') || (st.fields && st.fields.size > 0);
+    return (st.font && st.font !== 'auto') || st.defaultSize > 0 || Boolean(st.defaultAlign) || (st.fields && st.fields.size > 0);
 }
 
 // True when Save would rewrite the whole file (anything beyond filling
@@ -269,12 +269,14 @@ async function fixNonLatinAppearances(lib, doc, formStyle = null) {
         return [];
     }
     const overrideFont = formStyle?.font && formStyle.font !== 'auto' ? formStyle.font : '';
+    const defaultSize = formStyle?.defaultSize || 0;
+    const defaultAlign = formStyle?.defaultAlign || '';
     const fieldOverrides = formStyle?.fields;
     const targets = fields.filter((f) => {
         try {
             const txt = fieldText(lib, f);
             if (NON_LATIN1.test(txt)) return true;
-            if (overrideFont && txt.length > 0) return true;
+            if ((overrideFont || defaultSize > 0 || defaultAlign) && txt.length > 0) return true;
             if (fieldOverrides?.has(f.getName())) return true;
             return false;
         } catch {
@@ -322,14 +324,16 @@ async function fixNonLatinAppearances(lib, doc, formStyle = null) {
                 continue;
             }
             if (field instanceof lib.PDFTextField) {
-                const wantSize = ov?.size > 0 ? ov.size : daSize;
-                if (ov?.size > 0) {
+                const chosenSize = ov?.size > 0 ? ov.size : defaultSize;
+                const wantSize = chosenSize > 0 ? chosenSize : daSize;
+                if (chosenSize > 0) {
                     field.setFontSize(isLaksaman ? Math.round(wantSize * 0.67 * 10) / 10 : wantSize);
                 } else if (isLaksaman && wantSize > 0) {
                     field.setFontSize(Math.round(wantSize * 0.67 * 10) / 10);
                 }
-                if (ov?.align && ALIGN_MAP[ov.align] !== undefined) {
-                    field.setAlignment(ALIGN_MAP[ov.align]);
+                const chosenAlign = ov?.align || defaultAlign;
+                if (chosenAlign && ALIGN_MAP[chosenAlign] !== undefined) {
+                    field.setAlignment(ALIGN_MAP[chosenAlign]);
                 }
             }
             field.updateAppearances(font);

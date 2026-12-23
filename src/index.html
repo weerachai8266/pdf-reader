@@ -94,6 +94,16 @@
             <button type="button" data-tool="areatext" data-needs-doc aria-pressed="false" title="Copy Text from Area — drag a box over text or a scan" aria-label="Copy Text from Area"><svg class="icon" aria-hidden="true"><use href="img/icons.svg#i-square-dashed-mouse-pointer"></use></svg></button>
         </div>
 
+        <div class="tool-group toolbar-form" id="toolbar-form">
+            <select id="toolbar-form-font" data-needs-doc title="Form Font (เลือกฟอนต์สำหรับช่องฟอร์ม)" aria-label="Form Font">
+                <option value="auto">Auto (ตามเอกสาร)</option>
+            </select>
+            <input id="toolbar-form-size" type="number" min="6" max="72" step="0.5" placeholder="pt" data-needs-doc title="Form Font Size (pt)" aria-label="Form Font Size">
+            <button type="button" data-form-align="left" data-needs-doc aria-pressed="false" title="Align Left" aria-label="Align Left"><svg class="icon" aria-hidden="true"><use href="img/icons.svg#i-align-left"></use></svg></button>
+            <button type="button" data-form-align="center" data-needs-doc aria-pressed="false" title="Align Center" aria-label="Align Center"><svg class="icon" aria-hidden="true"><use href="img/icons.svg#i-align-center"></use></svg></button>
+            <button type="button" data-form-align="right" data-needs-doc aria-pressed="false" title="Align Right" aria-label="Align Right"><svg class="icon" aria-hidden="true"><use href="img/icons.svg#i-align-right"></use></svg></button>
+        </div>
+
         <div class="tool-group tool-group-end">
             <button type="button" data-action="show-search" data-needs-doc title="Find (Ctrl+F)" aria-label="Find"><svg class="icon" aria-hidden="true"><use href="img/icons.svg#i-search"></use></svg></button>
         </div>

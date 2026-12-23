@@ -122,11 +122,18 @@ kbd {
     display: flex;
     align-items: center;
     gap: 4px;
+    height: var(--toolbar-h);
     min-height: var(--toolbar-h);
     padding: 4px 8px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.toolbar::-webkit-scrollbar {
+    display: none;
 }
 
 .tool-group {
@@ -213,6 +220,22 @@ kbd {
     border-color: var(--border);
     background: var(--surface);
     color: var(--text);
+}
+
+.toolbar-form select {
+    max-width: 145px;
+}
+
+.toolbar-form input[type='number'] {
+    width: 52px;
+    height: 28px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-xs);
+    text-align: center;
 }
 
 .page-nav {

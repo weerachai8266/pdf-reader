@@ -332,13 +332,16 @@ async function applyFormFieldFonts(view, src, annotations, textContent, token) {
         const explicit = Boolean(userFont);
 
         const ov = src.formStyle?.fields?.get(el.name || ann.id);
+        const defSize = src.formStyle?.defaultSize || 0;
+        const defAlign = src.formStyle?.defaultAlign || '';
         const daSize = ann.defaultAppearanceData?.fontSize || 0;
         let ptSize = ov?.size > 0 ? ov.size
-            : (!ann.multiLine && !ann.comb && rectH > 0)
-                ? (daSize > 0 ? Math.min(daSize, rectH * 0.95) : bestSize > 0 ? Math.min(bestSize, rectH * 0.95) : 0)
-                : daSize;
+            : defSize > 0 ? defSize
+                : (!ann.multiLine && !ann.comb && rectH > 0)
+                    ? (daSize > 0 ? Math.min(daSize, rectH * 0.95) : bestSize > 0 ? Math.min(bestSize, rectH * 0.95) : 0)
+                    : daSize;
         if (ptSize > 0) el.dataset.formPtSize = String(Math.round(ptSize * 10) / 10);
-        if (ov?.align) el.style.textAlign = ov.align;
+        if (ov?.align || defAlign) el.style.textAlign = ov?.align || defAlign;
 
         if (!targetFont) continue;
 
@@ -350,7 +353,7 @@ async function applyFormFieldFonts(view, src, annotations, textContent, token) {
         if (resolved.bold) el.style.fontWeight = 'bold';
         el.dataset.isLaksaman = resolved.isLaksaman ? '1' : '';
 
-        if (ptSize > 0 && (!ann.multiLine && !ann.comb || ov?.size > 0)) {
+        if (ptSize > 0 && (!ann.multiLine && !ann.comb || ov?.size > 0 || defSize > 0)) {
             const scaled = resolved.isLaksaman ? ptSize * 0.67 : ptSize;
             el.style.fontSize = `calc(${Math.round(scaled * 10) / 10}px * var(--total-scale-factor))`;
         }
