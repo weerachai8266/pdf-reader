@@ -31,6 +31,7 @@ import { initEditMode, startEditTool, addImage, undoEdit } from './editmode.js';
 import { initStamps, openStampDialog } from './stamps.js';
 import { detectFormFields, looksLikeFlatForm } from './formdetect.js';
 import { initFormBar } from './formbar.js';
+import { initContextMenu } from './contextmenu.js';
 import { insertFromFile, insertBlank } from './insertpages.js';
 import { rotatePagesDialog } from './rotatepages.js';
 import { flattenDocument } from './flatten.js';
@@ -54,6 +55,7 @@ async function init() {
     bindCopy();
     bindFormEdits(scroller);
     initFormBar(scroller);
+    initContextMenu({ runCommand });
     initUpdateNotice();
     initProtect();
     initSignatures();

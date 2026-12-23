@@ -4,7 +4,7 @@
 // searches, highlights, adds a note, rotates and deletes a page, saves,
 // and checks the saved file. Run with `npm test`.
 
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -61,6 +61,17 @@ app.setPath('userData', path.join(outDir, 'userData'));
 
 // main.js must be loaded before the app is ready (it registers app://).
 require('../main/main.js');
+
+// Intercept native context menus so tests can inspect items and pick one.
+let lastContextMenu = null;
+let nextContextPick = null;
+ipcMain.removeHandler('context-menu:show');
+ipcMain.handle('context-menu:show', (_e, items) => {
+    lastContextMenu = items;
+    const pick = nextContextPick;
+    nextContextPick = null;
+    return pick;
+});
 
 async function makeThaiPdf() {
     const win = new BrowserWindow({ show: false });
@@ -447,6 +458,23 @@ async function testForms(win, js) {
                 const anyText = fSaved.getFields().some((f) => typeof f.getText === 'function' && /ชัยวัฒนา/.test(f.getText() || ''));
                 check('detected form values saved (text + checkbox)', anyChecked && anyText, JSON.stringify({ anyChecked, anyText }));
             }
+
+            // Context menu: right-click on form input, page, and thumbnail (before final save so doc ends clean).
+            lastContextMenu = null;
+            await js(`document.querySelector('.textWidgetAnnotation input').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+            await sleep(150);
+            check('right-click on form input offers Cut/Copy/Paste', Array.isArray(lastContextMenu) && lastContextMenu.some((i) => i.role === 'copy') && lastContextMenu.some((i) => i.role === 'paste'));
+
+            lastContextMenu = null;
+            nextContextPick = 'page:rotate-right';
+            await js(`document.querySelector('.page').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+            await sleep(200);
+            check('right-click on page offers tools & rotates page', Array.isArray(lastContextMenu) && lastContextMenu.some((i) => i.id === 'detect-forms') && await waitFor(win, `document.querySelector('#thumbs .thumb').dataset.rotation === '90'`, 2000));
+
+            lastContextMenu = null;
+            await js(`document.querySelector('#thumbs .thumb').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+            await sleep(150);
+            check('right-click on thumbnail offers Rotate & Delete', Array.isArray(lastContextMenu) && lastContextMenu.some((i) => i.id === 'thumb:delete'));
 
             // Form font & style bar: focus field -> shows bar -> pick Tahoma -> embeds Tahoma.
             await js(`document.querySelector('.textWidgetAnnotation input').focus()`);

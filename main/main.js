@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, clipboard, dialog, ipcMain, protocol, net } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -166,6 +166,31 @@ ipcMain.handle('font:thai', async () => {
 
 // Copy Text from Area (the renderer's clipboard API needs window focus).
 ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text ?? '')));
+
+const CONTEXT_ROLES = new Set(['cut', 'copy', 'paste', 'delete', 'selectAll', 'undo', 'redo']);
+ipcMain.handle('context-menu:show', (e, items) => new Promise((resolve) => {
+    if (!Array.isArray(items) || !items.length) { resolve(null); return; }
+    const win = BrowserWindow.fromWebContents(e.sender) || tabs.getWindow();
+    let picked = null;
+    const toItem = (it) => {
+        if (it.type === 'separator') return { type: 'separator' };
+        if (it.role && CONTEXT_ROLES.has(it.role)) {
+            return { role: it.role, label: it.label, enabled: it.enabled !== false };
+        }
+        if (Array.isArray(it.submenu)) {
+            return { label: String(it.label || ''), submenu: it.submenu.map(toItem) };
+        }
+        return {
+            label: String(it.label || ''),
+            enabled: it.enabled !== false,
+            type: it.checked !== undefined ? 'checkbox' : 'normal',
+            checked: Boolean(it.checked),
+            click: () => { picked = it.id || null; },
+        };
+    };
+    const menu = Menu.buildFromTemplate(items.map(toItem));
+    menu.popup({ window: win, callback: () => resolve(picked) });
+}));
 
 // Name, path and unsaved state of a tab's document (tab label, window title,
 // unsaved-changes prompt on close).

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('host', {
     thaiFont: () => ipcRenderer.invoke('font:thai'),
     editFont: (key) => ipcRenderer.invoke('font:get', key),
     copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+    showContextMenu: (items) => ipcRenderer.invoke('context-menu:show', items),
     findFont: (baseFont, bold) => ipcRenderer.invoke('font:find', { baseFont, bold }),
     formFonts: () => ipcRenderer.invoke('font:list'),
     onFileOpened: (cb) => ipcRenderer.on('file:opened', (_e, file) => cb(file)),
